@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>routewise: which prompts need the expensive model?</title>
+<style>
+:root{--bg:#f5f2fc;--ink:#1d1740;--soft:#5b5578;--line:#d8d1ee;--ours:#4a3aa7;--short:#d2573a;--table:#0f8f74}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}main{max-width:1000px;margin:0 auto;padding:44px 20px 50px}
+h1{font-weight:800;font-size:clamp(30px,5.6vw,54px);line-height:1.04;letter-spacing:-.03em;margin:0 0 14px;max-width:17ch}h2{font-size:23px;margin:46px 0 6px;letter-spacing:-.01em}p{max-width:66ch;margin:6px 0 12px}.lead{font-size:18px}.soft{color:var(--soft);font-size:14px}
+textarea{width:100%;height:130px;font-family:inherit;font-size:15px;line-height:1.45;padding:12px;border:2px solid var(--ink);border-radius:10px;background:#fff;color:var(--ink);resize:vertical}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.pick button{font:inherit;font-size:14px;padding:8px 14px;border-radius:99px;border:1.5px solid var(--ink);background:none;color:var(--ink);cursor:pointer}.pick [aria-pressed=true]{background:var(--ink);color:#fff}
+:focus-visible{outline:3px solid var(--short);outline-offset:2px}
+.lanes{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0 8px}.lane{border:2px dashed var(--line);border-radius:12px;padding:14px 16px;min-height:118px;color:var(--soft)}.lane b{display:block;font-size:20px;color:inherit}.lane.on{border:2px solid var(--ours);background:var(--ours);color:#fff}.lane span{font-size:14px}
+.words i{font-style:normal;display:inline-block;background:#fff;border:1px solid var(--line);border-radius:5px;padding:1px 7px;margin:2px}
+.big{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}.big div{border-top:4px solid var(--ours);padding-top:8px;font-size:14px;color:var(--soft)}.big b{display:block;font-size:34px;line-height:1.1;color:var(--ink);letter-spacing:-.02em}
+.fig{position:relative;max-width:760px}svg{display:block;width:100%;height:auto;overflow:visible}svg text{font-size:13px;fill:var(--soft)}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;margin:8px 0}.key svg{display:inline-block;width:28px;height:6px;margin-right:6px;vertical-align:middle}
+.tip{position:absolute;top:6px;pointer-events:none;background:var(--ink);color:#fff;border-radius:6px;font-size:13px;line-height:1.4;padding:7px 10px;white-space:nowrap;display:none;z-index:2}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}th,td{padding:8px 10px 8px 0;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}th:first-child,td:first-child{text-align:left}th{font-size:13px;color:var(--soft);vertical-align:bottom}
+footer{border-top:1px solid var(--line);margin-top:44px;padding-top:14px}@media(max-width:560px){.big b{font-size:25px}.lane{padding:10px 12px}.lane b{font-size:17px}th,td{padding-right:7px}}
+</style></head><body><main>
+<h1>Which prompts need the expensive model?</h1>
+<p class="lead">routewise learns from logged answers which prompts a cheap model handles well. Then it tests whether routing would have paid, and says so when it would not.</p>
+<h2>Route a prompt</h2><p class="soft">The examples are made up. The router is the real fitted one and runs on this page. It chooses between two models from late 2023, Yi-34B and GPT-4, at their prices then.</p>
+<div class="pick" id="pick"></div><label class="soft" for="t">Prompt</label><textarea id="t"></textarea>
+<p class="soft" id="kl">Keep this share of GPT-4's score:</p><div class="pick" id="keep" role="group" aria-labelledby="kl"></div>
+<div class="lanes" aria-live="polite"><div class="lane" id="c"><b>Cheap: Yi-34B</b><span></span></div><div class="lane" id="s"><b>Strong: GPT-4</b><span></span></div></div>
+<p class="words soft" id="w"></p>
+<h2>Tested on prompts it had not seen</h2><p id="how"></p><div class="big" id="big"></div>
+<p>The chart shows how much of GPT-4's lead comes back as more of its extra cost is spent. Higher is better.</p>
+<div class="fig" id="f"></div><div class="key" id="k"></div>
+<div class="scroll"><table id="t1"></table></div>
+<h2>On new kinds of task, don't trust it</h2><p id="new"></p><div class="scroll"><table id="t2"></table></div>
+<footer class="soft"><p>Recorded results from RouterBench (Hu and others, 2024). Its prompts and answers are not in this project. The models are from 2023, so the savings are not today's savings. Fit it on your own logs before using it.</p></footer>
+</main><script>
+const D=/*DATA*/null,M=D.router,R=D.results,K=R.known,$=i=>document.getElementById(i),pc=v=>Math.round(v*100)+"%";let keep="0.95";
+function judge(p){const W=new Set((p.toLowerCase().match(/[a-z]+|[0-9]|[^\x00-\x7f]/gu)||[]).map(w=>/^[0-9]$/.test(w)?"0":w)),k=[...W].filter(w=>Object.hasOwn(M.words,w)),v=1/Math.sqrt(k.length||1),s=Math.log(1+[...p].length)-6,f=i=>M.start[i]+M.size[i]*s+v*k.reduce((a,w)=>a+M.words[w][i],0);return{g:f(0),x:Math.exp(f(1)),k}}
+function show(){const p=$("t").value,j=judge(p),c=$("c"),s=$("s"),ok=j.k.length>0,up=!ok||j.g/j.x>=M.cuts[keep];c.className="lane"+(up?"":" on");s.className="lane"+(up?" on":"");
+ const why=ok?`Expected gain from GPT-4: ${j.g<0?"\u2212":"+"}${Math.abs(j.g).toFixed(2)} in score, for $${(j.x*1000).toFixed(2)} more per 1,000 prompts like this.`:"No known word in it, so it goes to the strong model.";
+ (up?s:c).lastChild.textContent=why;(up?c:s).lastChild.textContent="";const r=j.k.sort((a,b)=>M.words[b][0]-M.words[a][0]),sp=a=>a.length?a.map(w=>{const i=document.createElement("i");i.textContent=w;return i.outerHTML}).join(""):"none";
+ $("w").innerHTML="Pushing toward GPT-4: "+sp(r.filter(w=>M.words[w][0]>0).slice(0,5))+"<br>Pushing toward Yi-34B: "+sp(r.filter(w=>M.words[w][0]<0).slice(-5).reverse())}
+$("pick").innerHTML=D.examples.map((e,i)=>`<button data-i="${i}">${e.name}</button>`).join("");function press(box,b){box.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b))}
+$("pick").onclick=e=>{const b=e.target.closest("button");if(b){press($("pick"),b);$("t").value=D.examples[b.dataset.i].text;show()}};
+$("keep").innerHTML=Object.keys(M.cuts).map(c=>`<button data-c="${c}">${pc(c)}</button>`).join("");$("keep").onclick=e=>{const b=e.target.closest("button");if(b){press($("keep"),b);keep=b.dataset.c;show()}};
+press($("keep"),$("keep").children[1]);$("t").oninput=()=>{press($("pick"),null);show()};$("pick").children[1].click();
+const A=K.keep["0.95"].routewise;$("how").textContent=`Fitted on ${R.fitted_on.toLocaleString("en-US")} RouterBench prompts and tested on ${K.prompts.toLocaleString("en-US")} others from the same 86 tasks. Yi-34B alone keeps ${pc(K.cheap.quality)} of GPT-4's score at ${pc(K.cheap.cost)} of its cost.`;
+$("big").innerHTML=`<div><b>${(A.quality*100).toFixed(1)}%</b>of GPT-4's score kept, when asked to keep 95%</div><div><b>${pc(A.cost)}</b>of GPT-4's cost</div><div><b>${pc(A.sent)}</b>of prompts still sent to GPT-4</div>`;
+const S=[["routewise","routewise","var(--ours)",""],["by_task","Table of task averages","var(--table)","9 4"],["shortest","Shortest prompts first","var(--short)","5 3"],["random","At random","#8983a0","2 4"]],val=(n,i)=>n=="random"?i/20:K.curve[n][i];
+function chart(){const el=$("f"),W=Math.max(320,Math.min(760,el.clientWidth)),H=320,l=44,r=12,t=10,b=44,X=i=>l+i/20*(W-l-r),hi=1.05,Y=v=>t+(hi-v)/hi*(H-t-b);
+ el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Share of the strong model's lead won back against share of extra cost spent">${[0,.25,.5,.75,1].map(v=>`<line x1="${l}" x2="${W-r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#d8d1ee"/><text x="${l-8}" y="${Y(v)+4}" text-anchor="end">${pc(v)}</text>`).join("")}${[0,5,10,15,20].map(i=>`<text x="${X(i)}" y="${H-24}" text-anchor="${i?i==20?"end":"middle":"start"}">${pc(i/20)}</text>`).join("")}<text x="${(l+W-r)/2}" y="${H-5}" text-anchor="middle">share of the extra cost spent</text><line id="x" y1="${t}" y2="${H-b}" stroke="#1d1740" style="display:none"/>${S.slice().reverse().map(s=>`<polyline fill="none" stroke="${s[2]}" stroke-width="${s[0]=="routewise"?3.5:2}" stroke-dasharray="${s[3]}" points="${Array.from({length:21},(_,i)=>X(i)+","+Y(val(s[0],i))).join(" ")}"/>`).join("")}</svg><div class="tip"></div>`;
+ const g=el.firstChild,q=el.lastChild,x=$("x");g.onpointermove=e=>{const B=g.getBoundingClientRect(),i=Math.max(0,Math.min(20,Math.round((e.clientX-B.left-l)/(W-l-r)*20)));q.innerHTML=`${pc(i/20)} of the extra cost<br>`+S.map(s=>`${s[1]}: ${pc(val(s[0],i))}`).join("<br>");q.style.display="block";q.style.left=Math.max(0,Math.min(X(i)+12,B.width-q.offsetWidth))+"px";x.setAttribute("x1",X(i));x.setAttribute("x2",X(i));x.style.display=""};g.onpointerleave=()=>{q.style.display=x.style.display="none"}}
+chart();addEventListener("resize",chart);$("k").innerHTML=S.map(s=>`<span><svg><line x2="28" y1="3" y2="3" stroke="${s[2]}" stroke-width="3" stroke-dasharray="${s[3]}"/></svg>${s[1]}</span>`).join("");
+$("t1").innerHTML="<tr><th>Asked to keep</th>"+S.slice(0,3).map(s=>`<th>${s[1]}</th>`).join("")+"</tr>"+Object.entries(K.keep).map(([c,v])=>`<tr><td>${pc(c)}</td>`+S.slice(0,3).map(s=>`<td>${(v[s[0]].quality*100).toFixed(1)}% at ${pc(v[s[0]].cost)} of cost</td>`).join("")+"</tr>").join("");
+const U=R.unseen_all;$("new").textContent=`Here each family of tasks was hidden while fitting, then tested. Spending 25% of the extra cost, routewise wins back ${pc(U.routewise[1])} of the lead over all prompts. Simply sending the shortest first wins back ${pc(U.shortest[1])}. The last column shows the same family when the router had seen others like it.`;
+$("t2").innerHTML="<tr><th>Family, won back at 25%</th><th>Prompts</th><th>routewise, never seen</th><th>Shortest first</th><th>routewise, familiar</th></tr>"+Object.entries(R.unseen).sort((a,b)=>b[1].prompts-a[1].prompts).map(([n,v])=>`<tr><td>${n[0].toUpperCase()+n.slice(1)}</td><td>${v.prompts.toLocaleString("en-US")}</td><td>${pc(v.routewise[1])}</td><td>${pc(v.shortest[1])}</td><td>${pc(v.familiar[1])}</td></tr>`).join("");
+</script></body></html>
